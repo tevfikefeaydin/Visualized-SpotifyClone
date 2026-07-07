@@ -25,21 +25,21 @@
       
       <nav class="sidebar-nav">
         <ul>
-          <li class="nav-item active">
+          <li class="nav-item active" id="navHome">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
               <polyline points="9,22 9,12 15,12 15,22"/>
             </svg>
             <span>Home</span>
           </li>
-          <li class="nav-item">
+          <li class="nav-item" id="navSearch">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8"/>
               <path d="m21 21-4.35-4.35"/>
             </svg>
             <span>Search</span>
           </li>
-          <li class="nav-item">
+          <li class="nav-item" id="navLibrary">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 12h18l-3-3m0 6l3-3"/>
             </svg>
@@ -59,23 +59,22 @@
           </button>
         </div>
         
-        <div class="playlists-list" id="playlistsList">
-          <div class="playlist-item">
-            <span>My Playlist #1</span>
-          </div>
-          <div class="playlist-item">
-            <span>Favorites</span>
-          </div>
-          <div class="playlist-item">
-            <span>Chill Mix</span>
-          </div>
-        </div>
+        <div class="playlists-list" id="playlistsList"></div>
       </div>
     </aside>
+
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
     <!-- Main Content -->
     <main class="main-content">
       <header class="main-header">
+        <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
         <div class="search-container">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"/>
@@ -95,19 +94,19 @@
         <section class="featured-section" id="featuredSection">
           <h2>Good evening</h2>
           <div class="featured-grid">
-            <div class="featured-card">
+            <div class="featured-card" data-action="liked">
               <img src="https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=200&h=200&fit=crop&q=80" alt="Liked Songs">
               <span>Liked Songs</span>
             </div>
-            <div class="featured-card">
+            <div class="featured-card" data-action="recent">
               <img src="https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=200&h=200&fit=crop&q=80" alt="Recently Played">
               <span>Recently Played</span>
             </div>
-            <div class="featured-card">
+            <div class="featured-card" data-action="daily-mix">
               <img src="https://images.unsplash.com/photo-1514320291840-2e0a9bf2a9ae?w=200&h=200&fit=crop&q=80" alt="Daily Mix 1">
               <span>Daily Mix 1</span>
             </div>
-            <div class="featured-card">
+            <div class="featured-card" data-action="discover">
               <img src="https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=200&h=200&fit=crop&q=80" alt="Discover Weekly">
               <span>Discover Weekly</span>
             </div>
@@ -161,8 +160,13 @@
         </section>
 
         <section class="search-results" id="searchResults" style="display: none;">
-          <h2>Search Results</h2>
+          <h2 id="resultsTitle">Search Results</h2>
           <div class="tracks-list" id="tracksList"></div>
+        </section>
+
+        <section class="library-section" id="librarySection" style="display: none;">
+          <h2>Your Library</h2>
+          <div class="playlists-grid" id="libraryGrid"></div>
         </section>
       </div>
     </main>
@@ -177,7 +181,7 @@
         </div>
         <button class="like-btn" id="likeBtn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
           </svg>
         </button>
       </div>
