@@ -29,6 +29,13 @@ const samplePlaylists = {
   ]
 };
 
+const samplePlaylistNames = {
+  1: "Today's Top Hits",
+  2: "Chill Hits",
+  3: "Indie Mix",
+  4: "Electronic Focus"
+};
+
 // App state
 let currentTrack = null;
 let isPlaying = false;
@@ -38,13 +45,30 @@ let isShuffled = false;
 let repeatMode = 0; // 0: no repeat, 1: repeat all, 2: repeat one
 let userPlaylists = [];
 let likedTracks = [];
+let recentlyPlayed = [];
+let currentTrackSeconds = 0;
+let currentProgress = 0;
+let progressIntervalId = null;
+let isMuted = false;
+let volumeBeforeMute = 50;
 
 // DOM elements
 const searchInput = document.getElementById('searchInput');
 const searchResults = document.getElementById('searchResults');
+const resultsTitle = document.getElementById('resultsTitle');
 const tracksList = document.getElementById('tracksList');
 const featuredSection = document.getElementById('featuredSection');
 const playlistsSection = document.getElementById('playlistsSection');
+const librarySection = document.getElementById('librarySection');
+const libraryGrid = document.getElementById('libraryGrid');
+
+// Navigation elements
+const navHome = document.getElementById('navHome');
+const navSearch = document.getElementById('navSearch');
+const navLibrary = document.getElementById('navLibrary');
+const menuToggle = document.getElementById('menuToggle');
+const sidebarOverlay = document.getElementById('sidebarOverlay');
+const sidebar = document.querySelector('.sidebar');
 
 // Player elements
 const currentTrackImage = document.getElementById('currentTrackImage');
@@ -84,7 +108,14 @@ document.addEventListener('DOMContentLoaded', function() {
 function setupEventListeners() {
   // Search functionality
   searchInput.addEventListener('input', handleSearch);
-  
+
+  // Navigation
+  navHome.addEventListener('click', goHome);
+  navSearch.addEventListener('click', focusSearch);
+  navLibrary.addEventListener('click', showLibrary);
+  menuToggle.addEventListener('click', toggleSidebar);
+  sidebarOverlay.addEventListener('click', closeSidebar);
+
   // Player controls
   playPauseBtn.addEventListener('click', togglePlayPause);
   prevBtn.addEventListener('click', previousTrack);
@@ -92,31 +123,41 @@ function setupEventListeners() {
   shuffleBtn.addEventListener('click', toggleShuffle);
   repeatBtn.addEventListener('click', toggleRepeat);
   likeBtn.addEventListener('click', toggleLike);
-  
+  volumeBtn.addEventListener('click', toggleMute);
+
   // Progress and volume
   progressSlider.addEventListener('input', seekTrack);
   volumeSlider.addEventListener('input', changeVolume);
-  
+
   // Playlist modal
   createPlaylistBtn.addEventListener('click', openPlaylistModal);
   closeModal.addEventListener('click', closePlaylistModal);
   cancelBtn.addEventListener('click', closePlaylistModal);
   confirmCreateBtn.addEventListener('click', createNewPlaylist);
-  
+
   // Close modal when clicking outside
   createPlaylistModal.addEventListener('click', function(e) {
     if (e.target === createPlaylistModal) {
       closePlaylistModal();
     }
   });
-  
+
+  // Close any open "add to playlist" menu when clicking elsewhere, and support Escape
+  document.addEventListener('click', () => closeAllAddMenus());
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      if (createPlaylistModal.classList.contains('active')) closePlaylistModal();
+      closeAllAddMenus();
+    }
+  });
+
   // Playlist cards
   document.querySelectorAll('.playlist-card').forEach(card => {
     card.addEventListener('click', function() {
       const playlistId = this.dataset.playlist;
       loadPlaylist(playlistId);
     });
-    
+
     const playBtn = card.querySelector('.play-btn');
     playBtn.addEventListener('click', function(e) {
       e.stopPropagation();
@@ -124,14 +165,30 @@ function setupEventListeners() {
       playPlaylist(playlistId);
     });
   });
-  
+
   // Featured cards
   document.querySelectorAll('.featured-card').forEach(card => {
     card.addEventListener('click', function() {
-      // Simulate loading a featured playlist
-      playPlaylist('1');
+      handleFeaturedCard(this.dataset.action);
     });
   });
+}
+
+function handleFeaturedCard(action) {
+  switch (action) {
+    case 'liked':
+      displaySearchResults(likedTracks, 'Liked Songs');
+      break;
+    case 'recent':
+      displaySearchResults(recentlyPlayed, 'Recently Played');
+      break;
+    case 'daily-mix':
+      playPlaylist('3');
+      break;
+    case 'discover':
+      playPlaylist('4');
+      break;
+  }
 }
 
 function updateGreeting() {
@@ -142,29 +199,116 @@ function updateGreeting() {
 
 function handleSearch() {
   const query = searchInput.value.trim().toLowerCase();
-  
+
   if (query.length === 0) {
-    searchResults.style.display = 'none';
-    featuredSection.style.display = 'block';
-    playlistsSection.style.display = 'block';
+    goHome();
     return;
   }
-  
-  const results = sampleTracks.filter(track => 
-    track.name.toLowerCase().includes(query) || 
+
+  const results = sampleTracks.filter(track =>
+    track.name.toLowerCase().includes(query) ||
     track.artist.toLowerCase().includes(query)
   );
-  
-  displaySearchResults(results);
+
+  displaySearchResults(results, 'Search Results');
 }
 
-function displaySearchResults(tracks) {
+function goHome() {
+  searchResults.style.display = 'none';
+  librarySection.style.display = 'none';
+  featuredSection.style.display = 'block';
+  playlistsSection.style.display = 'block';
+  setActiveNav(navHome);
+}
+
+function focusSearch() {
+  setActiveNav(navSearch);
+  searchInput.focus();
+  closeSidebar();
+}
+
+function showLibrary() {
+  setActiveNav(navLibrary);
+  featuredSection.style.display = 'none';
+  playlistsSection.style.display = 'none';
+  searchResults.style.display = 'none';
+  librarySection.style.display = 'block';
+  renderLibrary();
+  closeSidebar();
+}
+
+function setActiveNav(activeItem) {
+  [navHome, navSearch, navLibrary].forEach(item => item.classList.remove('active'));
+  activeItem.classList.add('active');
+}
+
+function toggleSidebar() {
+  sidebar.classList.toggle('open');
+  sidebarOverlay.classList.toggle('active');
+}
+
+function closeSidebar() {
+  sidebar.classList.remove('open');
+  sidebarOverlay.classList.remove('active');
+}
+
+function renderLibrary() {
+  libraryGrid.innerHTML = '';
+
+  const likedCard = document.createElement('div');
+  likedCard.className = 'playlist-card library-card';
+
+  const likedIcon = document.createElement('div');
+  likedIcon.className = 'library-card-icon liked-icon';
+  likedIcon.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+
+  const likedTitle = document.createElement('h3');
+  likedTitle.textContent = 'Liked Songs';
+  const likedCount = document.createElement('p');
+  likedCount.textContent = `${likedTracks.length} song${likedTracks.length === 1 ? '' : 's'}`;
+
+  likedCard.append(likedIcon, likedTitle, likedCount);
+  likedCard.addEventListener('click', () => displaySearchResults(likedTracks, 'Liked Songs'));
+  libraryGrid.appendChild(likedCard);
+
+  userPlaylists.forEach(playlist => {
+    const card = document.createElement('div');
+    card.className = 'playlist-card library-card';
+
+    const icon = document.createElement('div');
+    icon.className = 'library-card-icon playlist-icon';
+    icon.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+
+    const title = document.createElement('h3');
+    title.textContent = playlist.name;
+    const count = document.createElement('p');
+    count.textContent = `${playlist.tracks.length} song${playlist.tracks.length === 1 ? '' : 's'}`;
+
+    card.append(icon, title, count);
+    card.addEventListener('click', () => displaySearchResults(playlist.tracks, playlist.name));
+    libraryGrid.appendChild(card);
+  });
+}
+
+function displaySearchResults(tracks, title) {
+  currentPlaylist = [...tracks];
+  resultsTitle.textContent = title || 'Search Results';
+
   searchResults.style.display = 'block';
   featuredSection.style.display = 'none';
   playlistsSection.style.display = 'none';
-  
+  librarySection.style.display = 'none';
+
   tracksList.innerHTML = '';
-  
+
+  if (tracks.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-state';
+    empty.textContent = 'No songs here yet.';
+    tracksList.appendChild(empty);
+    return;
+  }
+
   tracks.forEach(track => {
     const trackElement = createTrackElement(track);
     tracksList.appendChild(trackElement);
@@ -182,26 +326,80 @@ function createTrackElement(track) {
     </div>
     <div class="track-duration">${track.duration}</div>
   `;
-  
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'track-add-btn';
+  addBtn.title = 'Add to playlist';
+  addBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+  const menu = document.createElement('div');
+  menu.className = 'add-to-playlist-menu';
+
+  addBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleAddMenu(menu, track);
+  });
+
+  trackDiv.append(addBtn, menu);
+
   trackDiv.addEventListener('click', () => {
     playTrack(track);
   });
-  
+
   return trackDiv;
+}
+
+function closeAllAddMenus() {
+  document.querySelectorAll('.add-to-playlist-menu.active').forEach(m => {
+    m.classList.remove('active');
+  });
+}
+
+function toggleAddMenu(menu, track) {
+  const wasActive = menu.classList.contains('active');
+  closeAllAddMenus();
+  if (wasActive) return;
+
+  menu.innerHTML = '';
+
+  if (userPlaylists.length === 0) {
+    const hint = document.createElement('div');
+    hint.className = 'empty-hint';
+    hint.textContent = 'Create a playlist first';
+    menu.appendChild(hint);
+  } else {
+    userPlaylists.forEach(playlist => {
+      const btn = document.createElement('button');
+      btn.textContent = playlist.name;
+      btn.addEventListener('click', () => {
+        addTrackToPlaylist(playlist, track);
+        menu.classList.remove('active');
+      });
+      menu.appendChild(btn);
+    });
+  }
+
+  menu.classList.add('active');
+}
+
+function addTrackToPlaylist(playlist, track) {
+  if (!playlist.tracks.some(t => t.id === track.id)) {
+    playlist.tracks.push(track);
+    savePlaylists();
+  }
 }
 
 function loadPlaylist(playlistId) {
   const playlist = samplePlaylists[playlistId];
   if (!playlist) return;
-  
-  currentPlaylist = [...playlist];
-  displaySearchResults(playlist);
+
+  displaySearchResults(playlist, samplePlaylistNames[playlistId] || 'Playlist');
 }
 
 function playPlaylist(playlistId) {
   const playlist = samplePlaylists[playlistId];
   if (!playlist || playlist.length === 0) return;
-  
+
   currentPlaylist = [...playlist];
   currentTrackIndex = 0;
   playTrack(playlist[0]);
@@ -210,28 +408,44 @@ function playPlaylist(playlistId) {
 function playTrack(track) {
   currentTrack = track;
   updatePlayerUI();
-  
+
   // Find track index in current playlist
   const index = currentPlaylist.findIndex(t => t.id === track.id);
   if (index !== -1) {
     currentTrackIndex = index;
   }
-  
-  // Simulate playing
+
+  addToRecentlyPlayed(track);
+
+  currentTrackSeconds = parseDuration(track.duration);
+  currentProgress = 0;
+  updateProgressUI();
+
   isPlaying = true;
   updatePlayPauseButton();
-  
-  // Start progress simulation
-  simulateTrackProgress();
+
+  startProgressLoop();
+}
+
+function addToRecentlyPlayed(track) {
+  recentlyPlayed = recentlyPlayed.filter(t => t.id !== track.id);
+  recentlyPlayed.unshift(track);
+  recentlyPlayed = recentlyPlayed.slice(0, 10);
+  saveRecentlyPlayed();
+}
+
+function parseDuration(durationStr) {
+  const [mins, secs] = durationStr.split(':').map(Number);
+  return mins * 60 + secs;
 }
 
 function updatePlayerUI() {
   if (!currentTrack) return;
-  
+
   currentTrackImage.src = currentTrack.image;
   currentTrackName.textContent = currentTrack.name;
   currentTrackArtist.textContent = currentTrack.artist;
-  
+
   // Update like button
   const isLiked = likedTracks.some(track => track.id === currentTrack.id);
   likeBtn.classList.toggle('liked', isLiked);
@@ -239,12 +453,14 @@ function updatePlayerUI() {
 
 function togglePlayPause() {
   if (!currentTrack) return;
-  
+
   isPlaying = !isPlaying;
   updatePlayPauseButton();
-  
+
   if (isPlaying) {
-    simulateTrackProgress();
+    startProgressLoop();
+  } else {
+    stopProgressLoop();
   }
 }
 
@@ -259,20 +475,20 @@ function updatePlayPauseButton() {
 
 function previousTrack() {
   if (currentPlaylist.length === 0) return;
-  
+
   currentTrackIndex = (currentTrackIndex - 1 + currentPlaylist.length) % currentPlaylist.length;
   playTrack(currentPlaylist[currentTrackIndex]);
 }
 
 function nextTrack() {
   if (currentPlaylist.length === 0) return;
-  
+
   if (isShuffled) {
     currentTrackIndex = Math.floor(Math.random() * currentPlaylist.length);
   } else {
     currentTrackIndex = (currentTrackIndex + 1) % currentPlaylist.length;
   }
-  
+
   playTrack(currentPlaylist[currentTrackIndex]);
 }
 
@@ -283,17 +499,19 @@ function toggleShuffle() {
 
 function toggleRepeat() {
   repeatMode = (repeatMode + 1) % 3;
-  
+
   const svg = repeatBtn.querySelector('svg');
   repeatBtn.classList.remove('active');
-  
+
   switch (repeatMode) {
     case 0:
       // No repeat - default icon
+      svg.innerHTML = '<polyline points="17,1 21,5 17,9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7,23 3,19 7,15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>';
       break;
     case 1:
       // Repeat all
       repeatBtn.classList.add('active');
+      svg.innerHTML = '<polyline points="17,1 21,5 17,9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7,23 3,19 7,15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>';
       break;
     case 2:
       // Repeat one
@@ -305,33 +523,30 @@ function toggleRepeat() {
 
 function toggleLike() {
   if (!currentTrack) return;
-  
+
   const isLiked = likedTracks.some(track => track.id === currentTrack.id);
-  
+
   if (isLiked) {
     likedTracks = likedTracks.filter(track => track.id !== currentTrack.id);
   } else {
     likedTracks.push(currentTrack);
   }
-  
-  likeBtn.classList.toggle('liked');
+
+  likeBtn.classList.toggle('liked', !isLiked);
+  saveLikedTracks();
 }
 
 function seekTrack() {
-  const value = progressSlider.value;
-  progress.style.width = value + '%';
-  
-  // Convert to time display
-  const totalSeconds = 200; // Simulated track length
-  const currentSeconds = Math.floor((value / 100) * totalSeconds);
-  currentTime.textContent = formatTime(currentSeconds);
+  currentProgress = parseFloat(progressSlider.value);
+  updateProgressUI();
 }
 
 function changeVolume() {
   const value = volumeSlider.value;
+  isMuted = value == 0;
   const volumeBar = document.querySelector('.volume-bar');
   volumeBar.style.setProperty('--volume', value + '%');
-  
+
   // Update volume icon based on level
   const volumeIcon = volumeBtn.querySelector('svg');
   if (value == 0) {
@@ -343,25 +558,35 @@ function changeVolume() {
   }
 }
 
-function simulateTrackProgress() {
-  if (!isPlaying) return;
-  
-  let progress = 0;
-  const interval = setInterval(() => {
-    if (!isPlaying) {
-      clearInterval(interval);
-      return;
-    }
-    
-    progress += 0.5; // Increment progress
-    
-    if (progress >= 100) {
-      clearInterval(interval);
-      
+function toggleMute() {
+  if (isMuted) {
+    volumeSlider.value = volumeBeforeMute;
+    isMuted = false;
+  } else {
+    volumeBeforeMute = parseFloat(volumeSlider.value) || 50;
+    volumeSlider.value = 0;
+    isMuted = true;
+  }
+  changeVolume();
+}
+
+function startProgressLoop() {
+  stopProgressLoop();
+
+  progressIntervalId = setInterval(() => {
+    currentProgress += 0.5;
+
+    if (currentProgress >= 100) {
+      stopProgressLoop();
+      currentProgress = 100;
+      updateProgressUI();
+
       // Handle track end based on repeat mode
       if (repeatMode === 2) {
         // Repeat current track
-        simulateTrackProgress();
+        currentProgress = 0;
+        updateProgressUI();
+        startProgressLoop();
       } else if (repeatMode === 1 || currentTrackIndex < currentPlaylist.length - 1) {
         // Move to next track
         nextTrack();
@@ -372,27 +597,36 @@ function simulateTrackProgress() {
       }
       return;
     }
-    
-    progressSlider.value = progress;
-    document.getElementById('progress').style.width = progress + '%';
-    
-    // Update time display
-    const totalSeconds = 200; // Simulated track length
-    const currentSeconds = Math.floor((progress / 100) * totalSeconds);
-    currentTime.textContent = formatTime(currentSeconds);
+
+    updateProgressUI();
   }, 100);
+}
+
+function stopProgressLoop() {
+  if (progressIntervalId !== null) {
+    clearInterval(progressIntervalId);
+    progressIntervalId = null;
+  }
+}
+
+function updateProgressUI() {
+  progressSlider.value = currentProgress;
+  progress.style.width = currentProgress + '%';
+
+  const currentSeconds = Math.floor((currentProgress / 100) * currentTrackSeconds);
+  currentTime.textContent = formatTime(currentSeconds);
+  duration.textContent = formatTime(currentTrackSeconds);
 }
 
 function formatTime(seconds) {
   const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
+  const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
 function initializePlayer() {
-  // Set initial duration
-  duration.textContent = '3:20';
-  
+  updateProgressUI();
+
   // Set initial volume bar width
   const volumeBar = document.querySelector('.volume-bar');
   const initialVolume = volumeSlider.value;
@@ -414,29 +648,33 @@ function closePlaylistModal() {
 function createNewPlaylist() {
   const name = playlistNameInput.value.trim() || 'My Playlist #1';
   const description = playlistDescInput.value.trim();
-  
+
   const newPlaylist = {
     id: Date.now(),
     name: name,
     description: description,
     tracks: []
   };
-  
+
   userPlaylists.push(newPlaylist);
   addPlaylistToSidebar(newPlaylist);
+  savePlaylists();
   closePlaylistModal();
 }
 
 function addPlaylistToSidebar(playlist) {
   const playlistItem = document.createElement('div');
   playlistItem.className = 'playlist-item';
-  playlistItem.innerHTML = `<span>${playlist.name}</span>`;
-  
+
+  const span = document.createElement('span');
+  span.textContent = playlist.name;
+  playlistItem.appendChild(span);
+
   playlistItem.addEventListener('click', () => {
-    // Load user playlist (empty for now)
-    displaySearchResults([]);
+    displaySearchResults(playlist.tracks, playlist.name);
+    closeSidebar();
   });
-  
+
   playlistsList.appendChild(playlistItem);
 }
 
@@ -444,29 +682,43 @@ function loadPlaylists() {
   // Load any existing playlists from localStorage
   const saved = localStorage.getItem('userPlaylists');
   if (saved) {
-    userPlaylists = JSON.parse(saved);
+    try {
+      userPlaylists = JSON.parse(saved);
+    } catch (e) {
+      userPlaylists = [];
+    }
     userPlaylists.forEach(playlist => {
       addPlaylistToSidebar(playlist);
     });
   }
-  
+
   const savedLiked = localStorage.getItem('likedTracks');
   if (savedLiked) {
-    likedTracks = JSON.parse(savedLiked);
+    try {
+      likedTracks = JSON.parse(savedLiked);
+    } catch (e) {
+      likedTracks = [];
+    }
+  }
+
+  const savedRecent = localStorage.getItem('recentlyPlayed');
+  if (savedRecent) {
+    try {
+      recentlyPlayed = JSON.parse(savedRecent);
+    } catch (e) {
+      recentlyPlayed = [];
+    }
   }
 }
 
-// Save data to localStorage when page unloads
-window.addEventListener('beforeunload', () => {
+function savePlaylists() {
   localStorage.setItem('userPlaylists', JSON.stringify(userPlaylists));
-  localStorage.setItem('likedTracks', JSON.stringify(likedTracks));
-});
+}
 
-// Add CSS custom property support for volume bar
-const style = document.createElement('style');
-style.textContent = `
-  .volume-bar::before {
-    width: var(--volume, 50%) !important;
-  }
-`;
-document.head.appendChild(style);
+function saveLikedTracks() {
+  localStorage.setItem('likedTracks', JSON.stringify(likedTracks));
+}
+
+function saveRecentlyPlayed() {
+  localStorage.setItem('recentlyPlayed', JSON.stringify(recentlyPlayed));
+}

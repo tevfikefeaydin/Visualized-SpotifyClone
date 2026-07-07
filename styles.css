@@ -150,6 +150,33 @@ body {
   border-bottom: 1px solid #2a2a2a;
 }
 
+.menu-toggle {
+  display: none;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  cursor: pointer;
+  padding: 8px;
+  margin-right: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 45;
+}
+
+.sidebar-overlay.active {
+  display: block;
+}
+
 .search-container {
   display: flex;
   align-items: center;
@@ -343,6 +370,12 @@ body {
   margin-bottom: 24px;
 }
 
+.empty-state {
+  color: #b3b3b3;
+  font-size: 14px;
+  padding: 24px 16px;
+}
+
 .tracks-list {
   display: flex;
   flex-direction: column;
@@ -357,10 +390,97 @@ body {
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.2s ease;
+  position: relative;
 }
 
 .track-item:hover {
   background: rgba(255, 255, 255, 0.1);
+}
+
+.track-add-btn {
+  background: transparent;
+  border: none;
+  color: #b3b3b3;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s ease, background-color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.track-add-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.add-to-playlist-menu {
+  display: none;
+  position: absolute;
+  top: 100%;
+  right: 16px;
+  min-width: 180px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #2a2a2a;
+  border: 1px solid #4a4a4a;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  z-index: 200;
+}
+
+.add-to-playlist-menu.active {
+  display: block;
+}
+
+.add-to-playlist-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 16px;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.add-to-playlist-menu button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.add-to-playlist-menu .empty-hint {
+  padding: 10px 16px;
+  color: #b3b3b3;
+  font-size: 13px;
+}
+
+/* Your Library */
+.library-section h2 {
+  font-size: 24px;
+  font-weight: 700;
+  margin-bottom: 24px;
+}
+
+.library-card-icon {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+}
+
+.library-card-icon.liked-icon {
+  background: linear-gradient(135deg, #450af5, #c4efd9);
+}
+
+.library-card-icon.playlist-icon {
+  background: linear-gradient(135deg, #1db954, #191414);
 }
 
 .track-item img {
@@ -584,7 +704,7 @@ body {
   height: 100%;
   background: #1db954;
   border-radius: 2px;
-  width: 50%;
+  width: var(--volume, 50%);
   pointer-events: none;
 }
 
@@ -729,6 +849,10 @@ body {
 
   .main-header {
     padding: 16px;
+  }
+
+  .menu-toggle {
+    display: flex;
   }
 
   .content-wrapper {
