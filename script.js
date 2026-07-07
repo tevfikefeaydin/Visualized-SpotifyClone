@@ -219,6 +219,7 @@ function goHome() {
   featuredSection.style.display = 'block';
   playlistsSection.style.display = 'block';
   setActiveNav(navHome);
+  closeSidebar();
 }
 
 function focusSearch() {
@@ -334,6 +335,9 @@ function createTrackElement(track) {
 
   const menu = document.createElement('div');
   menu.className = 'add-to-playlist-menu';
+  // Keep clicks inside the menu from bubbling to the track row (which would
+  // start playback) or to the document listener (which would close the menu).
+  menu.addEventListener('click', (e) => e.stopPropagation());
 
   addBtn.addEventListener('click', (e) => {
     e.stopPropagation();
